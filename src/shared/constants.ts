@@ -68,9 +68,9 @@ export const ANTD_RELEASE_REPO = 'WithAutonomi/ant-sdk';
  */
 // NOTE: v0.11.1 (referenced above) was the *first* stable to carry the
 // installer assets; keep this pointed at the latest stable that still has them.
-// v0.11.2 verified to carry antd-windows-x64-setup.msi / antd-macos.pkg /
+// v0.12.0 verified to carry antd-windows-x64-setup.msi / antd-macos.pkg /
 // antd-linux-x64.deb.
-export const ANTD_RELEASE_TAG = 'v0.11.2';
+export const ANTD_RELEASE_TAG = 'v0.12.0';
 
 /** Releases landing page — fallback / "other builds" link. */
 export const ANTD_RELEASES_URL = `https://github.com/${ANTD_RELEASE_REPO}/releases`;
