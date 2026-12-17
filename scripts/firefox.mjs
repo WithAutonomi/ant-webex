@@ -114,7 +114,15 @@ try {
     assert.equal(download.searchParams.get("download"), "1");
     assert.equal(decodeURIComponent(download.hash), `#${photos}#two photos.jpg`);
 
-    await evaluate('location.assign("popup.html")');
+    if (live) {
+      await go(new URL("/viewer.html", download).href);
+      await waitFor('document.body?.dataset.state === "welcome"');
+      await evaluate('document.querySelector(".gallery-link").click()');
+      await waitFor('document.querySelector(".photo-frame img")?.naturalWidth === 782', 120000);
+      console.log("Firefox opened the example gallery from the viewer and loaded the photo.");
+    }
+
+    await go(new URL("/popup.html", download).href);
     await waitFor('document.querySelector("#stay-connected")?.checked');
     await evaluate('document.querySelector("#page-resources").click()');
     await waitFor('browser.storage.local.get("settings").then(({settings}) => settings?.pageResources === false)');

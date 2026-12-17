@@ -61,6 +61,17 @@ try {
     await popup.waitForSelector('#network-feedback:text("Saved")');
 
     const viewer = await context.newPage();
+    await viewer.goto(`${origin}/viewer.html`);
+    const source = viewer.getByRole("link", { name: "Source code" });
+    assert.equal(await source.getAttribute("href"), "https://github.com/WithAutonomi/ant-webex");
+    await viewer.getByRole("link", { name: "Open example gallery" }).click();
+    await viewer.waitForSelector(".photo-frame img");
+    assert.equal(await viewer.locator("[data-ant-state]").count(), 0);
+    assert.ok(await viewer.isVisible(".install-notice"));
+    await viewer.goBack();
+    await viewer.waitForSelector("#welcome");
+    console.log("Viewer links and example gallery with page loading disabled passed.");
+
     await viewer.goto(`${origin}/viewer.html#${link.replace("ant://manifest/", "ant://")}`);
     await viewer.waitForSelector("#more-files");
     await viewer.setViewportSize({ width: 335, height: 700 });

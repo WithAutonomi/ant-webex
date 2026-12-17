@@ -2,9 +2,9 @@
 // and reload the extension after every rebuild.
 // Usage: npm run dev [-- ant://<link> | --example]   (env: CHROME_PATH, PORT, ANT_DEV_PROFILE)
 import { join, relative } from "node:path";
-import { build, dist, root } from "./build.mjs";
+import { build, dist, galleryDir, root } from "./build.mjs";
 import { launchWithExtension } from "./chrome.mjs";
-import { EXAMPLE_DIR, serveDirectory } from "./serve.mjs";
+import { serveDirectory } from "./serve.mjs";
 
 /** Several bundles finish within moments of one save; reload once for all of them. */
 const RELOAD_DEBOUNCE_MS = 200;
@@ -44,11 +44,11 @@ const { context, origin, reload } = await launchWithExtension(profile, dist, {
 log(`Extension ${origin} loaded; browser profile in ${profileName}`);
 
 // --example serves examples/gallery and opens it in place of the viewer.
-const example = showExample ? await serveDirectory(EXAMPLE_DIR, Number(process.env.PORT ?? 0)) : undefined;
+const example = showExample ? await serveDirectory(galleryDir, Number(process.env.PORT ?? 0)) : undefined;
 if (example) log(`Example site at ${example.url}`);
 const start = context.pages()[0] ?? (await context.newPage());
 await start.goto(example?.url ?? `${origin}/viewer.html${startLink ? `#${startLink}` : ""}`);
-log("Watching src/ and static/; the extension reloads after each change. Close the browser or press Ctrl+C to stop.");
+log("Watching src/, static/ and examples/gallery/. Close the browser or press Ctrl+C to stop.");
 
 context.on("close", () => void stop());
 process.once("SIGINT", () => void stop());

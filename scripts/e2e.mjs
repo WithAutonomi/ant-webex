@@ -211,6 +211,11 @@ try {
     await page.waitForURL(/\/ant\//u, { timeout: 10_000, waitUntil: "commit" }).catch(() => undefined);
     return [page.url() === `${origin}${rawPath}`, page.url()];
   });
+  await step("the viewer opens the packaged gallery and loads its photo", async () => {
+    await extensionPage.getByRole("link", { name: "Open example gallery" }).click();
+    await extensionPage.waitForFunction(() => document.querySelector(".photo-frame img")?.naturalWidth === 782, null, { timeout });
+    return [await extensionPage.isVisible("iframe[data-ant-player]"), extensionPage.url()];
+  });
 } finally {
   await context.close();
   server.close();

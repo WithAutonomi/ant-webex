@@ -138,7 +138,8 @@ kbd {
 }
 
 /* Buttons: solid ink for the action that matters, hollow for the rest. */
-button {
+button,
+.gallery-link {
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -153,6 +154,7 @@ button {
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 24px;
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 140ms ease, box-shadow 140ms ease, color 140ms ease, transform 140ms ease;
@@ -164,7 +166,8 @@ button.secondary {
   box-shadow: inset 0 0 0 1px var(--ink);
 }
 
-button:hover {
+button:hover,
+.gallery-link:hover {
   background: var(--paper-raised);
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--ink);
@@ -175,7 +178,8 @@ button.secondary:hover {
   box-shadow: none;
 }
 
-button:active {
+button:active,
+.gallery-link:active {
   transform: translateY(1px);
 }
 

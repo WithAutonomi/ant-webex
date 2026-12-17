@@ -83,6 +83,10 @@ and [store release guide](store/README.md).
 
 ## Example site
 
+Open **Quick guide** in the extension popup, then choose **Open example gallery**.
+Both browser packages include the gallery. Leave **Load in web pages** on to
+load the examples from the network.
+
 [`examples/gallery/`](examples/gallery/index.html) is a demo page in the
 Autonomi brand: an ordinary static page with no scripts, whose video, photo,
 audio, document, and download links are all `ant://` links to files on
@@ -100,7 +104,7 @@ npm run dev -- --example   # build, open a browser with the extension, and load 
 npm run example            # or only serve it at http://127.0.0.1:8080 (PORT to change)
 ```
 
-Open it over HTTP. Chromium runs content scripts on `file://` pages only
+Open the standalone page over HTTP. Chromium runs content scripts on `file://` pages only
 after **Allow access to file URLs** is turned on for the extension.
 
 ## Websites
