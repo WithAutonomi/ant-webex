@@ -1,112 +1,91 @@
-# Build Instructions (AMO Source Code Submission)
+# Reproduce the extension packages
 
-These instructions let a reviewer reproduce an **exact, byte-for-byte copy** of the
-add-on package from source.
+Unpack the source ZIP and open a terminal in the folder containing `package.json`.
+Use Linux with Node.js 22, npm, Info-ZIP `zip` and `unzip`. Allow npm to download
+the dependencies pinned in `package-lock.json`. The builds run locally without
+store credentials, a browser or an Autonomi connection.
 
-The extension is written in **TypeScript**. The human-authored source lives in `src/`.
-The build step (esbuild) bundles and minifies it into the `dist-firefox/` directory,
-which is what gets packaged and uploaded to AMO. None of the files in `src/` are
-transpiled, concatenated, minified, or machine-generated — they are the original
-source.
-
-## 1. Operating system and build environment
-
-The build is cross-platform and has no native compilation step. It runs on:
-
-- **Linux** (any modern distro)
-- **macOS** (12+)
-- **Windows** (10/11)
-
-No OS-specific tools are required. The reference build for the uploaded package was
-produced on **Windows 11**, but the output is identical on any supported OS because
-the only build tool (esbuild) is a version-pinned binary selected by the lockfile.
-
-## 2. Required software and versions
-
-| Program | Version used | Minimum | Install |
-|---------|--------------|---------|---------|
-| Node.js | 24.15.0 | 18.0 (any LTS) | https://nodejs.org/en/download — download the LTS installer for your OS and run it. |
-| npm | 11.12.1 | bundled with Node | Installed automatically by the Node.js installer. |
-
-No other global tools are needed. The exact versions of the two build dependencies
-(**esbuild 0.25.12** and **typescript 5.9.3**) are pinned in `package-lock.json` and
-installed locally by `npm ci` — they do **not** depend on the Node version, which is
-why the output is reproducible.
-
-Verify your toolchain:
-
-```bash
-node --version    # v18.x or newer
-npm --version
-```
-
-## 3. Build script
-
-The build is fully automated by `build.mjs` (invoked via the `build:firefox` npm
-script). It performs every step needed: bundling the TypeScript entry points with
-esbuild, merging the base manifest with the Firefox manifest overlay, and copying the
-static HTML/CSS/icon assets into the output directory.
-
-## 4. Step-by-step build
-
-Run these commands from the root of the unzipped source folder:
-
-```bash
-# 1. Install the exact, pinned build dependencies from package-lock.json
+```sh
 npm ci
-
-# 2. Build the Firefox package
-npm run build:firefox
+npm run package:firefox
+npm run package
 ```
 
-This produces the **`dist-firefox/`** directory. Its contents are the unpacked
-add-on and match the uploaded package exactly:
+You can also run `npm run clean && npm run build:all` to recreate both release
+directories without ZIP files. The package workflow compares these outputs
+with the extracted packages. The two builds run in sequence because they
+both generate the site domain files.
 
+The Firefox package is `autonomi-<version>-firefox.zip` and the Chromium package
+is `autonomi-<version>.zip`. Each command also leaves the corresponding unpacked
+files in `dist-firefox/` or `dist/`. Compare extracted files, since ZIP timestamps,
+entry order and Mozilla signature files can vary. The site domain uses a separate
+build in `dist-site-domain/` that stays outside both packages.
+
+`scripts/build.mjs` uses esbuild to bundle the TypeScript entry points, applies
+browser-specific settings to `static/manifest.json` and copies static assets.
+`scripts/package.mjs` builds without source maps, then checks the archive's
+manifest and version. Firefox uses the existing add-on ID `autonomi@webex`.
+
+## WebAssembly
+
+The build copies `ant_core_bg.wasm` unchanged from the locked npm dependency
+`@withautonomi/ant-browser-sdk`. The SDK includes the source revision, Rust
+toolchain, build features and SHA-256 digest in its `dist/wasm/source.json`.
+After building both packages, check the installed SDK and the WASM inside
+each ZIP against that digest.
+
+```sh
+set -eu
+wasm="$PWD/node_modules/@withautonomi/ant-browser-sdk/dist/wasm"
+version=$(node -p "require('./package.json').version")
+digest=$(node -p "require(process.argv[1]).wasmSha256" "$wasm/source.json")
+echo "$digest  $wasm/ant_core_bg.wasm" | sha256sum -c -
+for archive in "autonomi-$version.zip" "autonomi-$version-firefox.zip"; do
+  echo "Checking $archive"
+  unzip -p "$archive" wasm/ant_core_bg.wasm | cmp "$wasm/ant_core_bg.wasm" -
+done
 ```
-dist-firefox/
-├── manifest.json
-├── background.js
-├── content.js
-├── assets/icons/icon-16.png
-├── assets/icons/icon-32.png
-├── assets/icons/icon-48.png
-├── assets/icons/icon-96.png
-├── assets/icons/icon-128.png
-├── onboarding/index.html
-├── onboarding/index.js
-├── onboarding/style.css
-├── popup/index.html
-├── popup/index.js
-└── popup/style.css
+
+Release builds check the SHA-256 values for the WASM and both licence files
+against the SDK metadata and require a clean Rust source revision.
+
+### Optional Rust source build
+
+Use a shell with Git, rustup and a native build toolchain. Start in the
+extension directory after `npm ci`. The installed SDK records the Rust client
+repository, revision, tool versions and Cargo features. SDK 0.2.0 requires
+both `browser-wasm` and `browser-staged-records`.
+
+This builds the same source with the recorded tool versions. Rust can
+embed absolute paths to dependencies in diagnostic strings, so a different
+Cargo directory can change the binary digest. Use the checks above to
+verify the exact bytes shipped in the extension.
+
+```sh
+set -eu
+wasm="$PWD/node_modules/@withautonomi/ant-browser-sdk/dist/wasm"
+metadata() { node -p "require(process.argv[1])[process.argv[2]]" "$wasm/source.json" "$1"; }
+repository=$(metadata repository)
+revision=$(metadata revision)
+features=$(node -p "require(process.argv[1]).features.join(',')" "$wasm/source.json")
+export RUSTUP_TOOLCHAIN=$(metadata rustc | cut -d' ' -f2)
+pack_version=$(metadata wasmPack | cut -d' ' -f2)
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
+cargo install wasm-pack --version "=$pack_version" --locked
+work=$(mktemp -d)
+git init -q "$work/ant-client"
+cd "$work/ant-client"
+git fetch --depth 1 --no-tags "$repository.git" "$revision"
+git checkout -q --detach FETCH_HEAD
+echo "$(metadata cargoLockSha256)  Cargo.lock" | sha256sum -c -
+wasm-pack build --target web --out-dir "$work/rebuilt" --release ant-core \
+  --no-default-features --features "$features" --locked
+sha256sum "$work/rebuilt/ant_core_bg.wasm" "$wasm/ant_core_bg.wasm"
 ```
 
-The build is **deterministic**: running `npm ci && npm run build:firefox` on a clean
-checkout always produces identical file hashes.
-
-### (Optional) Verify against the uploaded package
-
-The uploaded `.xpi` is a ZIP of the **contents** of `dist-firefox/` (the files at the
-top level of the archive, not the `dist-firefox` folder itself). To compare, unzip the
-uploaded `.xpi` and diff it against the freshly built `dist-firefox/`.
-
-### (Optional) Type-check
-
-```bash
-npm run typecheck   # tsc --noEmit, no output produced
-```
-
-## 5. What is in this source submission
-
-Included (everything needed to build):
-
-- `src/` — all human-authored TypeScript, HTML, CSS, and manifest source files
-- `assets/` — extension icons
-- `build.mjs` — the build script
-- `package.json`, `package-lock.json` — dependency manifest with pinned versions
-- `tsconfig.json` — TypeScript configuration
-- `README.md`, `ARCHITECTURE.md`, `BUILD.md` — documentation
-
-Excluded (not source; regenerated by the build, per `.gitignore`):
-
-- `node_modules/` — restored by `npm ci`
-- `dist/`, `dist-firefox/` — build output
+The [SDK maintainer workflow](https://github.com/WithAutonomi/ant-browser-sdk/tree/v0.2.0#maintainer-workflow)
+also regenerates the third-party notices. Run `ANT_CLIENT_REF="$revision" npm run sync:wasm`
+in a checkout of the matching SDK tag with Python 3.11+ and the Rust
+documentation component installed. Notice generation uses the GitHub API and
+can hit its rate limit. The binary-only procedure above works independently.

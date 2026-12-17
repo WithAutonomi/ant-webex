@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A website on Autonomi</title>
+  <meta name="description" content="A static website served straight from the Autonomi Network by its address.">
+  <meta name="theme-color" content="#cfecfb">
+  <link rel="icon" href="assets/autonomi-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <header class="masthead">
+    <a href="./" aria-label="Home"><img src="assets/autonomi-logo.svg" width="148" height="24" alt="Autonomi"></a>
+    <nav aria-label="Site">
+      <a href="./" aria-current="page">Home</a>
+      <a href="guide/">Publish a site</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="headline">
+      <span class="label">Website · served by address</span>
+      <h1 id="headline">This website lives on the Autonomi&nbsp;Network.</h1>
+      <p class="lede">
+        You opened one address. It holds a manifest that lists this page, its stylesheet, fonts and
+        images, and its <code>index.html</code> is the page to show first. The video, photo, sound
+        and documents below are other files on the network, linked with <code>ant://</code>. Your
+        browser fetched every one of them from the nodes that store it and checked it before
+        showing it.
+      </p>
+      <p class="address">No server · no domain · no gateway</p>
+    </section>
+
+    <section class="showcase" aria-label="Files from the Autonomi Network">
+      <article class="panel panel-photo">
+        <header class="panel-label">
+          <span>Image</span>
+          <span class="panel-format">JPEG · 139 KB</span>
+        </header>
+        <div class="photo-frame">
+          <img src="ant://711c7e20006ff3e0ac6c1f3063286a0c1a3e4c409642e8c526173fa60bb7078a" width="782" height="1600" alt="Lucky the dog">
+        </div>
+        <div class="panel-body">
+          <h2>Lucky</h2>
+          <p>An ordinary <code>&lt;img&gt;</code> whose source is an <code>ant://</code> link.</p>
+        </div>
+      </article>
+
+      <div class="stack">
+        <article class="panel">
+          <header class="panel-label">
+            <span>Audio</span>
+            <span class="panel-format">MP3 · 321 KB</span>
+          </header>
+          <div class="panel-body">
+            <h2>Three tones</h2>
+            <audio controls preload="metadata" src="ant://2e36c503096c296a9bb17258fc29dda5d9f5ba9706964000ec0760f9adbc7082"></audio>
+          </div>
+        </article>
+
+        <article class="panel">
+          <header class="panel-label">
+            <span>Document</span>
+            <span class="panel-format">Markdown · 574 B</span>
+          </header>
+          <!-- The extension sandboxes ant:// frames, so a file can never act as this page. -->
+          <iframe class="document" title="Welcome.md" src="ant://52af8a181c6171f8e12896ca734cdf60839c3b324dfbeadf857226dfc7cb453b"></iframe>
+          <div class="panel-body">
+            <h2>Welcome.md</h2>
+            <p>Shown in a sandboxed frame.</p>
+          </div>
+        </article>
+
+        <article class="panel">
+          <header class="panel-label">
+            <span>Open or save</span>
+          </header>
+          <ul class="files">
+            <li>
+              <a href="ant://08e07281787c501a99967501c48454057ae92c4ae5b5315e1f1d36654b410183">
+                <span class="file-name">Self-encrypting data whitepaper</span>
+                <span class="file-meta">PDF · 184 KB</span>
+              </a>
+            </li>
+            <li>
+              <a href="ant://41852ea4bc68193565974e39552ce3ac1b32edddc7e9695910eaff1fbc34645c">
+                <span class="file-name">Data That Encrypts Itself</span>
+                <span class="file-meta">MP4 · 55 MB · opens in the browser's player</span>
+              </a>
+            </li>
+            <li>
+              <a href="ant://f6eeba94008f493a8518186b0647df6d39dbde75f41d5b79549e9a4e63a1ab43">
+                <span class="file-name">64 MB of random bytes</span>
+                <span class="file-meta">BIN · 67 MB · downloads</span>
+              </a>
+            </li>
+          </ul>
+        </article>
+      </div>
+
+      <article class="panel panel-video">
+        <header class="panel-label">
+          <span>Video</span>
+          <span class="panel-format">MP4 · 55 MB</span>
+        </header>
+        <video class="player" controls preload="metadata" playsinline
+          src="ant://41852ea4bc68193565974e39552ce3ac1b32edddc7e9695910eaff1fbc34645c"></video>
+        <div class="panel-body">
+          <h2>Data That Encrypts Itself (with LEGO)</h2>
+          <p>Streams as it plays, so you can seek anywhere without waiting for the whole file.</p>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel script-demo" aria-labelledby="script-title" data-scripts="off">
+      <header class="panel-label">
+        <span>Script</span>
+        <span class="script-state"><span class="state-light" aria-hidden="true"></span><span id="script-state">Switched off</span></span>
+      </header>
+      <div class="panel-body">
+        <h2 id="script-title">A page that runs its own code</h2>
+
+        <!-- Shown until assets/site.js runs and hides it. Not a <noscript>: where
+             the extension shows this site as a static page, scripting is on and
+             the script is refused, so a <noscript> would stay hidden. -->
+        <div class="script-off" id="script-off">
+          <p class="script-off-title">This demo is switched off.</p>
+          <p>
+            With scripts on, this panel comes alive: it shows the page's address, counts your
+            visits and loads a fact from a file. Autonomi is showing this site as a plain page for
+            now. To see it running, use the message at the top of this page.
+          </p>
+        </div>
+
+        <div class="script-on" id="script-on" hidden>
+          <p>
+            <code>assets/site.js</code>, a file of this site, drew this panel. It runs as this site
+            and nothing else: it cannot reach the extension, other sites or other servers.
+          </p>
+          <dl class="readout">
+            <dt>This page's address</dt>
+            <dd id="script-address"></dd>
+            <dt>Your visits, kept in this site's own storage</dt>
+            <dd id="script-visits"></dd>
+            <dt>Read from <code>assets/facts.json</code></dt>
+            <dd id="script-fact"></dd>
+          </dl>
+          <button type="button" id="script-next">Show another fact</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="cards" aria-label="How it works">
+      <article class="card">
+        <span class="label">01 · Address</span>
+        <h2>One address, the whole site</h2>
+        <p>The address is the site's manifest, uploaded as an ordinary public file. Its files keep their own addresses.</p>
+      </article>
+      <article class="card">
+        <span class="label">02 · Paths</span>
+        <h2>Links work as on the web</h2>
+        <p>Relative links, folders with an index page and links from the site's root all resolve inside the manifest.</p>
+      </article>
+      <article class="card">
+        <span class="label">03 · Safety</span>
+        <h2>Code that stays in its site</h2>
+        <p>Inside the extension a site is static and no script runs. On an address of its own its scripts run as that site only. Either way, nothing loads from outside the site and the Autonomi Network.</p>
+      </article>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <img src="assets/autonomi-mark.svg" width="28" height="28" alt="">
+    <p>
+      The content of an address never changes. To publish a new version, upload it again and share
+      its new address. <a href="guide/">Publish your own site</a>.
+    </p>
+  </footer>
+  <script type="module" src="assets/site.js"></script>
+</body>
+</html>

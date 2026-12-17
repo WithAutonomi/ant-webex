@@ -1,132 +1,71 @@
 name: Publish to stores
-
-# Publishes an already-tagged release to the PUBLIC store listings:
-#   • Chrome Web Store  (upload + publish; audience selectable)
-#   • Firefox AMO        (listed channel via web-ext sign)
-#
-# Manual-only and gated: it runs on workflow_dispatch in the `store-publish`
-# environment, so you can require a reviewer to approve every publish. It does
-# NOT run on tags or merges — publishing is always a deliberate button press.
-#
-# Prerequisites (one-time, manual — see PUBLISHING.md):
-#   • Both store listings already created (name, description, screenshots…).
-#     This automates *version* uploads, not the initial listing.
-#   • Store credentials configured as `store-publish` environment secrets.
+run-name: Publish ${{ inputs.tag }} to ${{ inputs.stores }} (Chrome setting ${{ inputs.chrome_target }})
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish (must already exist, e.g. v0.1.3)'
+        description: Existing final GitHub Release tag (vX.Y.Z)
         required: true
+        type: string
       stores:
-        description: 'Which store(s) to publish to'
+        description: Stores to submit for review
         type: choice
-        options: [both, chrome, firefox]
-        default: both
+        options: [chrome, firefox, both]
+        default: chrome
       chrome_target:
-        description: 'Chrome audience (start with trustedTesters)'
+        description: Chrome rollout after review (staged waits for manual publication, default goes live)
         type: choice
-        options: [trustedTesters, default]
-        default: trustedTesters
+        options: [staged, default]
+        default: staged
 
 permissions:
   contents: read
 
 concurrency:
-  group: publish-${{ inputs.tag }}
+  group: store-publish
   cancel-in-progress: false
 
 jobs:
   publish:
-    name: publish to stores
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # Gate: add a required reviewer to this environment (Settings → Environments
-    # → store-publish) so every publish needs approval. Holds the store secrets;
-    # they're never exposed to fork-PR runs.
     environment: store-publish
+    timeout-minutes: 20
+    env:
+      TAG: ${{ inputs.tag }}
+      STORES: ${{ inputs.stores }}
     steps:
-      - uses: actions/checkout@v4
+      # Run only the publishing tools from main. Tagged code stays inside ZIP files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag }}
-
-      # Publish tooling comes from the dispatch ref (normally main), not the
-      # release tag — older tags predate scripts added later.
-      - uses: actions/checkout@v4
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          path: .ci-tools
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Verify tag matches the manifest version
+          node-version: 22
+      - name: Download selected release packages
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          VER="$(node -p "require('./src/manifest.json').version")"
-          TAG="${{ inputs.tag }}"; TAG="${TAG#v}"
-          if [ "$VER" != "$TAG" ]; then
-            echo "::error::Tag ${{ inputs.tag }} does not match manifest version $VER"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Select a final vX.Y.Z release."
             exit 1
           fi
-          echo "Publishing v$VER"
-
-      - name: Build (Chrome + Firefox)
-        run: npm run build:all
-
-      # ---- Chrome Web Store ----
-      - name: Publish to Chrome Web Store
-        if: ${{ inputs.stores == 'both' || inputs.stores == 'chrome' }}
-        env:
-          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
-          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
-          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
-          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
-        run: |
-          if [ -z "$CWS_CLIENT_ID" ]; then
-            echo "::error::Chrome selected but CWS_* secrets are not configured — see PUBLISHING.md."
-            exit 1
+          prefix="autonomi-${TAG#v}"
+          if [[ "$STORES" != firefox ]]; then
+            gh release download "$TAG" --pattern "$prefix.zip"
           fi
-          (cd dist && zip -rX ../chrome.zip .)
-          node scripts/cws-publish.mjs --source chrome.zip --target "${{ inputs.chrome_target }}"
-
-      # ---- Firefox AMO (listed) ----
-      - name: Publish to Firefox AMO (listed)
-        if: ${{ inputs.stores == 'both' || inputs.stores == 'firefox' }}
-        env:
-          WEB_EXT_API_KEY: ${{ secrets.WEB_EXT_API_KEY }}
-          WEB_EXT_API_SECRET: ${{ secrets.WEB_EXT_API_SECRET }}
-        run: |
-          if [ -z "$WEB_EXT_API_KEY" ]; then
-            echo "::error::Firefox selected but WEB_EXT_API_* secrets are not configured — see PUBLISHING.md."
-            exit 1
+          if [[ "$STORES" != chrome ]]; then
+            gh release download "$TAG" --pattern "$prefix-firefox.zip"
+            gh release download "$TAG" --pattern "$prefix-source.zip"
           fi
-          # Submits a new version to the listed AMO channel; enters AMO review.
-          # --approval-timeout=0: don't poll for approval — listed review takes
-          # hours/days, and the run only needs the submission to be accepted.
-          # (Source attach happens in the next step.)
-          npx --yes web-ext sign \
-            --source-dir=dist-firefox \
-            --channel=listed \
-            --approval-timeout=0 \
-            --api-key="$WEB_EXT_API_KEY" \
-            --api-secret="$WEB_EXT_API_SECRET"
-
-      # AMO requires source for minified/bundled add-ons (this extension is
-      # esbuild-bundled) and web-ext can't send it — attach it to the version
-      # just created above. Fails the run if the attach fails: a listed version
-      # must never sit in review source-less (attach by hand via the AMO
-      # dashboard if this ever breaks — see PUBLISHING.md).
-      - name: Attach AMO source-code submission
-        if: ${{ inputs.stores == 'both' || inputs.stores == 'firefox' }}
+      - name: Verify packages and submit for review
         env:
-          WEB_EXT_API_KEY: ${{ secrets.WEB_EXT_API_KEY }}
-          WEB_EXT_API_SECRET: ${{ secrets.WEB_EXT_API_SECRET }}
-        run: |
-          git archive --format=zip -o source.zip HEAD
-          node .ci-tools/scripts/amo-attach-source.mjs \
-            --manifest dist-firefox/manifest.json \
-            --source source.zip
+          CHROME_TARGET: ${{ inputs.chrome_target }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_CLIENT_ID: ${{ inputs.stores != 'firefox' && secrets.CWS_CLIENT_ID || '' }}
+          CWS_CLIENT_SECRET: ${{ inputs.stores != 'firefox' && secrets.CWS_CLIENT_SECRET || '' }}
+          CWS_REFRESH_TOKEN: ${{ inputs.stores != 'firefox' && secrets.CWS_REFRESH_TOKEN || '' }}
+          WEB_EXT_API_KEY: ${{ inputs.stores != 'chrome' && secrets.WEB_EXT_API_KEY || '' }}
+          WEB_EXT_API_SECRET: ${{ inputs.stores != 'chrome' && secrets.WEB_EXT_API_SECRET || '' }}
+        run: node scripts/store/submit.mjs "$TAG" "$STORES" "$CHROME_TARGET"
