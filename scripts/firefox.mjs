@@ -18,6 +18,7 @@ const executable = process.env.FIREFOX_PATH ?? (process.platform === "darwin" ? 
 const legacy = process.argv.includes("--legacy");
 const live = process.argv.includes("--live");
 const image = "ant://711c7e20006ff3e0ac6c1f3063286a0c1a3e4c409642e8c526173fa60bb7078a";
+const website = "ant://37bcaf4349add955c246a9100427b9e0c8040829480b2d23ca4e8d3b649df86a";
 const wasm = await readFile(join(firefoxDist, "wasm/ant_core_bg.wasm"));
 const { link } = await createManifest({
   name: "Photos",
@@ -118,8 +119,9 @@ try {
       await go(new URL("/viewer.html", download).href);
       await waitFor('document.body?.dataset.state === "welcome"');
       await evaluate('document.querySelector(".gallery-link").click()');
-      await waitFor('document.querySelector(".photo-frame img")?.naturalWidth === 782', 120000);
-      console.log("Firefox opened the example gallery from the viewer and loaded the photo.");
+      await waitFor('document.querySelector("#preview iframe")?.contentDocument?.querySelector(".photo-frame img")?.naturalWidth === 782', 120000);
+      assert.equal(await evaluate("location.hash"), `#${website}`);
+      console.log("Firefox opened the mainnet gallery from the viewer and loaded the photo.");
     }
 
     await go(new URL("/popup.html", download).href);
@@ -159,7 +161,6 @@ try {
     }
     if (process.argv.includes("--sandbox")) {
       // Only the home page of the published example runs the script demo.
-      const website = "ant://37bcaf4349add955c246a9100427b9e0c8040829480b2d23ca4e8d3b649df86a";
       const frame = 'document.querySelector("#preview iframe")?.contentDocument';
       const staticHome = `${frame}?.querySelector(".script-demo")?.dataset.scripts === "off"`;
       await go(`${base}?q=${encodeURIComponent(website)}`);

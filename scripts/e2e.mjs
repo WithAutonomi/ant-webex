@@ -211,10 +211,13 @@ try {
     await page.waitForURL(/\/ant\//u, { timeout: 10_000, waitUntil: "commit" }).catch(() => undefined);
     return [page.url() === `${origin}${rawPath}`, page.url()];
   });
-  await step("the viewer opens the packaged gallery and loads its photo", async () => {
-    await extensionPage.getByRole("link", { name: "Open example gallery" }).click();
+  await step("the viewer opens the mainnet gallery and loads its photo", async () => {
+    const gallery = extensionPage.getByRole("link", { name: "Open example gallery" });
+    const address = (await gallery.getAttribute("href")).split("ant://")[1];
+    await gallery.click();
+    await extensionPage.waitForURL(`${origin}/ant/${address}/`, { timeout, waitUntil: "commit" });
     await extensionPage.waitForFunction(() => document.querySelector(".photo-frame img")?.naturalWidth === 782, null, { timeout });
-    return [await extensionPage.isVisible("iframe[data-ant-player]"), extensionPage.url()];
+    return [await extensionPage.isVisible(".script-demo[data-scripts=off]"), extensionPage.url()];
   });
 } finally {
   await context.close();

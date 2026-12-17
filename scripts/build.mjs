@@ -16,7 +16,6 @@ const firefoxVersion = 128;
 export const siteDomainDist = join(root, "dist-site-domain");
 const siteDomainDir = join(root, "site-domain");
 const staticDir = join(root, "static");
-export const galleryDir = join(root, "examples", "gallery");
 const sdkDist = join(root, "node_modules", "@withautonomi", "ant-browser-sdk", "dist");
 /** Editors write a file in several steps; wait for them to finish. */
 const STATIC_SETTLE_MS = 100;
@@ -117,7 +116,7 @@ export async function build({ watch = false, release = false, firefox = false, o
   await Promise.all(firstBuilds);
 
   let pending;
-  function refreshStatic() {
+  const staticWatcher = watchFiles(staticDir, { recursive: true }, () => {
     clearTimeout(pending);
     pending = setTimeout(() => {
       copyStatic(dist, firefox).then(
@@ -131,35 +130,19 @@ export async function build({ watch = false, release = false, firefox = false, o
         },
       );
     }, STATIC_SETTLE_MS);
-  }
-  const watchers = [staticDir, galleryDir].map((dir) => watchFiles(dir, { recursive: true }, refreshStatic));
+  });
 
   return async () => {
     clearTimeout(pending);
-    for (const watcher of watchers) watcher.close();
+    staticWatcher.close();
     await Promise.all(contexts.map((context) => context.dispose()));
   };
-}
-
-/** Extension pages need to load the content script themselves. Reuse the packaged fonts and logos. */
-async function copyGallery(dist) {
-  const out = join(dist, "gallery");
-  await mkdir(out, { recursive: true });
-  const html = await readFile(join(galleryDir, "index.html"), "utf8");
-  const css = await readFile(join(galleryDir, "style.css"), "utf8");
-  const page = html
-    .replaceAll("assets/fonts/", "../fonts/")
-    .replaceAll("assets/autonomi-", "../icons/autonomi-")
-    .replace("</head>", '  <script defer src="../content.js"></script>\n</head>');
-  await writeFile(join(out, "index.html"), page);
-  await writeFile(join(out, "style.css"), css.replaceAll("assets/fonts/", "../fonts/"));
 }
 
 /** Copy static/ and stamp the package version into the manifest. */
 async function copyStatic(dist, firefox) {
   const omitted = new Set(["manifest.json", ...(firefox ? ["offscreen.html", "player.html", "player.css"] : ["consent.html"])]);
   await cp(staticDir, dist, { recursive: true, filter: (path) => !omitted.has(relative(staticDir, path)) });
-  await copyGallery(dist);
   const manifest = JSON.parse(await readFile(join(staticDir, "manifest.json"), "utf8"));
   const { version } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   manifest.version = releaseVersion(version).manifestVersion;

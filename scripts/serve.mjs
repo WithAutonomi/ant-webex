@@ -5,8 +5,9 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { galleryDir } from "./build.mjs";
+import { root } from "./build.mjs";
 
+export const EXAMPLE_DIR = join(root, "examples", "gallery");
 const DEFAULT_PORT = 8080;
 const HOST = "127.0.0.1";
 
@@ -49,7 +50,7 @@ export async function serveDirectory(directory, port = DEFAULT_PORT) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const directory = process.argv[2] ?? galleryDir;
+  const directory = process.argv[2] ?? EXAMPLE_DIR;
   const { url } = await serveDirectory(directory, Number(process.env.PORT ?? DEFAULT_PORT));
   console.log(`Serving ${directory} at ${url}`);
   console.log("Open it in a browser with the extension installed, or run `npm run dev -- --example`. Ctrl+C stops.");

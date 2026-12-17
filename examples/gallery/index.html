@@ -20,7 +20,7 @@
     <p class="extension-status" role="status">
       <span class="status-light" aria-hidden="true"></span>
       <span class="when-active">Extension active</span>
-      <span class="when-missing">Extension inactive</span>
+      <span class="when-missing">Extension not found</span>
     </p>
   </header>
 
@@ -34,8 +34,7 @@
         verifies it in your browser. No server, no gateway, no account.
       </p>
       <p class="install-notice when-missing">
-        To load these files, make sure the Autonomi extension is installed and
-        <strong>Load in web pages</strong> is on, then reload this page.
+        Install the Autonomi extension and reload this page to see its files load.
       </p>
     </section>
 
@@ -84,8 +83,8 @@
             <span>Document</span>
             <span class="panel-format">Markdown · 574 B</span>
           </header>
-          <!-- Keep the document sandboxed from the initial navigation onward. -->
-          <iframe sandbox class="document" title="Welcome.md" src="ant://wUFOVAGCpG5hbWWodHJ5LXRleHSnZW50cmllc5GCpHBhdGiqV2VsY29tZS5tZKZzb3VyY2WBqEVtYmVkZGVkgahkYXRhX21hcIGmY2h1bmtzxMxzGcXJLIH5wmHxUVbEHGGfoBm70gZM_I_kiCWOrDY213TilZ6Yd732HkMo18mJQcVDla-0JwdcxyMo4wdKfAuIAAAAv40ANi0rUPyR8wR0-b2GvLtFOU3zhfjE_q-E4cz1StlYakUzZW4-yz8__YSvy1RHfYQ1GKC2rGzjoWzdE2dd5UkAAAC_Q5cH5LMhjCsMBxymWtYFGnNXu1XvZNKVPaqR_52LLJFrhww84jGsp2BjJhCHWLzsI5yiPURs7_f96sEK0JH8swAAAMA"></iframe>
+          <!-- The extension sandboxes ant:// frames, so a file can never act as this page. -->
+          <iframe class="document" title="Welcome.md" src="ant://wUFOVAGCpG5hbWWodHJ5LXRleHSnZW50cmllc5GCpHBhdGiqV2VsY29tZS5tZKZzb3VyY2WBqEVtYmVkZGVkgahkYXRhX21hcIGmY2h1bmtzxMxzGcXJLIH5wmHxUVbEHGGfoBm70gZM_I_kiCWOrDY213TilZ6Yd732HkMo18mJQcVDla-0JwdcxyMo4wdKfAuIAAAAv40ANi0rUPyR8wR0-b2GvLtFOU3zhfjE_q-E4cz1StlYakUzZW4-yz8__YSvy1RHfYQ1GKC2rGzjoWzdE2dd5UkAAAC_Q5cH5LMhjCsMBxymWtYFGnNXu1XvZNKVPaqR_52LLJFrhww84jGsp2BjJhCHWLzsI5yiPURs7_f96sEK0JH8swAAAMA"></iframe>
           <div class="panel-body">
             <h2>Welcome.md</h2>
             <p>Shown in a sandboxed frame.</p>
@@ -146,7 +145,7 @@
     <img src="assets/autonomi-mark.svg" width="28" height="28" alt="">
     <div>
       <p>
-        Each link carries a manifest (<code>ant://</code> and the
+        This page has no scripts. Each of its links carries a manifest (<code>ant://</code> and the
         manifest in base64), which holds the file's map and name, so fetching them skips one network lookup. A plain
         address, <code>ant://</code> and 64 hexadecimal characters, works too.
       </p>
