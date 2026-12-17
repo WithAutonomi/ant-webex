@@ -142,7 +142,12 @@ try {
       assert.equal(bytes.readUInt16BE(), 0xffd8);
       await go(`${base}?q=${encodeURIComponent(image)}`);
       await waitFor('document.querySelector("#preview img")?.naturalWidth === 782', 120000);
-      console.log(`Firefox embedded image, ${bytes.length}-byte download and image preview passed.`);
+      await go(base);
+      const oldLink = image.replace("ant:", "autonomi:") + "?name=photo&filetype=jpg";
+      await go(`${base}?q=${encodeURIComponent(oldLink)}`);
+      await waitFor('document.querySelector("#preview img")?.naturalWidth === 782', 120000);
+      assert.equal(await evaluate("location.hash"), `#${image}`);
+      console.log(`Firefox embedded image, ${bytes.length}-byte download, image preview and legacy search passed.`);
     }
     if (process.argv.includes("--sandbox")) {
       // Only the home page of the published example runs the script demo.

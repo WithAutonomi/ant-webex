@@ -1,6 +1,6 @@
 import { parseSource, streamPath, viewerPath, type AntSource } from "../shared/link.js";
 import type { TabDisposition } from "../shared/protocol.js";
-import { searchRedirectRule, SEARCH_REDIRECT_RULE_ID } from "../shared/search-redirect.js";
+import { searchRedirectRules } from "../shared/search-redirect.js";
 
 chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   void installSearchRedirect();
@@ -58,9 +58,10 @@ export async function openLink(source: AntSource, disposition: TabDisposition, t
 
 async function installSearchRedirect(): Promise<void> {
   const origin = chrome.runtime.getURL("").replace(/\/$/u, "");
+  const rules = searchRedirectRules(origin);
   await chrome.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds: [SEARCH_REDIRECT_RULE_ID],
-    addRules: [searchRedirectRule(origin)],
+    removeRuleIds: rules.map((rule) => rule.id),
+    addRules: rules,
   });
 }
 

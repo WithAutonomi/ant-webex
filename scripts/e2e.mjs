@@ -105,6 +105,19 @@ try {
   });
 
   // 3. Typing ant:// in the address bar becomes a search, which is redirected to the file.
+  await step("legacy address-bar searches ignore filename hints", async () => {
+    const search = await context.newPage();
+    try {
+      const query = encodeURIComponent(`autonomi://${imageAddress}?name=photo&filetype=jpg`);
+      const response = await search.goto(`${server.url}/?q=${query}`, { timeout });
+      if (!response?.ok()) return [false, `HTTP ${response?.status()} at ${search.url()}`];
+      await search.$eval("img", (img) => img.decode());
+      return [search.url() === `${origin}/ant/${imageAddress}`, search.url()];
+    } finally {
+      await search.close();
+    }
+  });
+
   await step("address-bar search opens the file", async () => {
     const search = await context.newPage();
     await search.goto(`https://www.google.com/search?q=${encodeURIComponent(link)}&ie=UTF-8`, { waitUntil: "commit" }).catch(() => undefined);

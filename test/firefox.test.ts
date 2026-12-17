@@ -4,7 +4,7 @@ import { networkConsent } from "../src/firefox/consent.js";
 import { siteSource } from "../src/firefox/site.js";
 import { MAX_READ_BYTES } from "../src/shared/constants.js";
 import { parseViewerHash, viewerPath } from "../src/shared/link.js";
-import { searchRedirectRule } from "../src/shared/search-redirect.js";
+import { searchRedirectRules } from "../src/shared/search-redirect.js";
 
 const origin = "moz-extension://dae313cc-f862-434a-a7db-a56271fa3617";
 const address = "a".repeat(64);
@@ -20,12 +20,12 @@ describe("Firefox navigation", () => {
   });
 
   it("routes Firefox searches to the viewer and Chromium searches to the stream handler", () => {
-    const redirect = searchRedirectRule(origin).action.redirect?.regexSubstitution;
+    const redirect = searchRedirectRules(origin)[0]!.action.redirect?.regexSubstitution;
     expect(redirect).toBe(`${origin}/viewer.html#ant://\\1`);
     const url = new URL(redirect!.replace("\\1", "wUFO-_x%2B%2F8%3D%23b.png"));
     expect(parseViewerHash(url.hash)).toEqual({ link: "ant://wUFO-_x+/8=", entry: "b.png" });
     const chromium = "chrome-extension://example";
-    expect(searchRedirectRule(chromium).action.redirect?.regexSubstitution).toBe(`${chromium}/ant/\\1`);
+    expect(searchRedirectRules(chromium)[0]!.action.redirect?.regexSubstitution).toBe(`${chromium}/ant/\\1`);
   });
 
   it("resolves paths from the page or stylesheet and keeps explicit ant links", () => {
