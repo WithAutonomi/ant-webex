@@ -64,6 +64,8 @@ let observer: MutationObserver | undefined;
  */
 interface Player {
   readonly frame: HTMLIFrameElement;
+  readonly display: string;
+  readonly displayPriority: string;
   /** Which attribute's progress the frame reports: the video's `src`, or a `<source>`. */
   readonly attribute: string;
   /** Whether the frame's shape waits for the video's own size. */
@@ -94,6 +96,7 @@ function start(): void {
 function stopObserving(): void {
   observer?.disconnect();
   observer = undefined;
+  if (!FIREFOX) removePlayers(document);
 }
 
 function observe(): void {
@@ -107,11 +110,12 @@ function observe(): void {
         }
         continue;
       }
+      for (const node of record.removedNodes) {
+        if (!FIREFOX && node instanceof Element) removePlayers(node);
+      }
+      if (!FIREFOX && record.target instanceof HTMLVideoElement) syncPlayer(record.target);
       for (const node of record.addedNodes) {
         if (node instanceof Element) scan(node);
-      }
-      for (const node of record.removedNodes) {
-        if (node instanceof Element) removePlayers(node);
       }
     }
   });
@@ -165,6 +169,18 @@ function processLegacyAttribute(element: Element, attribute: string): void {
 
 function processAttribute(element: Element, attribute: string): void {
   if (settings && !settings.pageResources) return;
+  // Only Chromium streams through an extension frame. Re-evaluate the whole
+  // video even when an attribute disappears and a fallback source takes over.
+  if (!FIREFOX) {
+    if (element instanceof HTMLVideoElement && (attribute === "src" || attribute === "data-ant-src")) {
+      syncPlayer(element);
+      return;
+    }
+    if (attribute === "src" && element.tagName === "SOURCE" && element.parentElement instanceof HTMLVideoElement) {
+      syncPlayer(element.parentElement);
+      return;
+    }
+  }
   if (attribute === "data-ant-src" || attribute === "data-ant-embed") {
     processLegacyAttribute(element, attribute);
     return;
@@ -174,14 +190,6 @@ function processAttribute(element: Element, attribute: string): void {
   if (!value) return;
   if (element.tagName === "LINK" && !isResourceLink(element)) return;
   if (element.tagName === "INPUT" && (element as HTMLInputElement).type !== "image") return;
-  // Only Chromium can serve a player frame with byte ranges. Firefox uses
-  // the same bounded blob path for video and audio, including <source>.
-  const video = FIREFOX ? undefined : streamingVideo(element, attribute);
-  if (video) {
-    if (isAntLink(value)) mountPlayer(video, element === video ? "src" : "source", value);
-    else unmountPlayer(video);
-    return;
-  }
   // The player shows an `ant://` poster itself.
   if (element instanceof HTMLVideoElement && attribute === "poster" && players.has(element)) return;
   if (attribute === "srcset") {
@@ -246,31 +254,31 @@ function reloadMedia(element: Element): void {
   }
 }
 
-/**
- * The video an attribute streams into: a `<video>`'s own `src`, or the `src`
- * of a `<source>` in a video that has none.
- */
-function streamingVideo(element: Element, attribute: string): HTMLVideoElement | undefined {
-  if (attribute !== "src") return undefined;
-  if (element instanceof HTMLVideoElement) return element;
-  const parent = element.parentElement;
-  if (element.tagName === "SOURCE" && parent instanceof HTMLVideoElement && !parent.hasAttribute("src")) return parent;
-  return undefined;
-}
-
-function mountPlayer(video: HTMLVideoElement, attribute: string, value: string): void {
+function syncPlayer(video: HTMLVideoElement): void {
+  if (!video.isConnected) return;
+  // Keep the original src intact when a legacy page supplies data-ant-src.
+  const legacy = video.getAttribute("data-ant-src");
+  const direct = legacy && isAntLink(legacy) ? legacy : video.getAttribute("src");
+  const attribute = direct === null ? "source" : "src";
+  const value = direct ?? Array.from(video.querySelectorAll(":scope > source[src]"), (child) => child.getAttribute("src")!)
+    .find(isAntLink);
+  if (!value || !isAntLink(value)) {
+    unmountPlayer(video);
+    return;
+  }
   const source = parseSource(value);
   if (!source) {
+    unmountPlayer(video);
     markFailed(video, attribute, `Not a valid Autonomi link: ${value}`);
     return;
   }
   const url = chrome.runtime.getURL(playerPath(source, playerOptions(video)));
   const existing = players.get(video);
-  if (existing?.frame.isConnected) {
-    if (existing.frame.src !== url) existing.frame.src = url;
-  } else {
-    players.set(video, createPlayer(video, url, attribute));
-  }
+  if (existing?.frame.isConnected && existing.attribute === attribute && existing.frame.getAttribute("src") === url) return;
+  // A new address changes only the fragment. Replacing the frame stops the
+  // previous stream and runs the player's initialization for the new source.
+  unmountPlayer(video);
+  players.set(video, createPlayer(video, url, attribute));
   // Hidden, not removed, so the page's own references to it still work.
   video.style.setProperty("display", "none", "important");
   track(video, attribute, { state: "loading" });
@@ -298,7 +306,11 @@ function createPlayer(video: HTMLVideoElement, url: string, attribute: string): 
   }
   frame.src = url;
   video.before(frame);
-  return { frame, attribute, sizedByVideo };
+  return {
+    frame, attribute, sizedByVideo,
+    display: video.style.display,
+    displayPriority: video.style.getPropertyPriority("display"),
+  };
 }
 
 function playerOptions(video: HTMLVideoElement): PlayerOptions {
@@ -316,18 +328,13 @@ function unmountPlayer(video: HTMLVideoElement): void {
   if (!player) return;
   players.delete(video);
   player.frame.remove();
-  video.style.removeProperty("display");
-  forget(video, player.attribute);
+  video.style.setProperty("display", player.display, player.displayPriority);
+  forget(video, player.attribute, false);
 }
 
-function removePlayers(root: Element): void {
-  const videos = root instanceof HTMLVideoElement ? [root] : [...root.querySelectorAll("video")];
-  for (const video of videos) {
-    const player = players.get(video);
-    if (!player) continue;
-    players.delete(video);
-    player.frame.remove();
-  }
+function removePlayers(root: Element | Document): void {
+  if (root instanceof HTMLVideoElement) unmountPlayer(root);
+  for (const video of root.querySelectorAll("video")) unmountPlayer(video);
 }
 
 /** The player frame reports the video's size and whether it plays. */
@@ -368,13 +375,13 @@ function track(element: Element, attribute: string, state: AttributeState): void
  * it, or the page pointed it elsewhere. A loaded attribute keeps the element's
  * state; one the page abandoned stops counting.
  */
-function forget(element: Element, attribute: string): void {
+function forget(element: Element, attribute: string, keepLoaded = true): void {
   const states = elementStates.get(element);
   const previous = states?.get(attribute);
   if (!states || !previous) return;
   states.delete(attribute);
   if (states.size > 0) showState(element, states);
-  else if (previous.state !== "loaded") {
+  else if (!keepLoaded || previous.state !== "loaded") {
     element.removeAttribute(STATE_ATTRIBUTE);
     element.removeAttribute(ERROR_ATTRIBUTE);
   }

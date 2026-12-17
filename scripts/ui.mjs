@@ -80,9 +80,68 @@ try {
     assert.equal(await files.count(), 101);
     assert.ok(await viewer.isHidden("#more-files"));
     console.log("Popup settings and manifest controls passed.");
+
+    await popup.click("#page-resources");
+    await popup.waitForFunction(async () => (await chrome.storage.local.get("settings")).settings.pageResources);
+    await checkVideoPlayers(context, popup);
   } finally {
     await context.close();
   }
 } finally {
   await rm(profile, { recursive: true, force: true });
+}
+
+async function checkVideoPlayers(context, popup) {
+  const page = await context.newPage();
+  const first = "a".repeat(64);
+  const second = "b".repeat(64);
+  const fixture = "http://127.0.0.1/video";
+  await page.route(fixture, (route) => route.fulfill({
+    contentType: "text/html",
+    body: `<main><video controls preload="none" style="display:inline-block !important" src="ant://${first}"></video></main>`,
+  }));
+  await page.goto(fixture);
+  const video = page.locator("video");
+  const player = page.locator("iframe[data-ant-player]");
+  async function expectPlayer(address) {
+    // Test the actual stream in the frame. The fragment alone can change
+    // without the player's video ever switching files.
+    await player.contentFrame().locator(`video[src="/ant/${address}"]`).waitFor({ state: "attached" });
+    assert.ok(await player.isVisible());
+    assert.ok(await video.isHidden());
+  }
+  async function expectRestored() {
+    await player.waitFor({ state: "detached" });
+    assert.equal(await video.evaluate((v) => v.style.display), "inline-block");
+    assert.equal(await video.evaluate((v) => v.style.getPropertyPriority("display")), "important");
+    assert.equal(await video.getAttribute("data-ant-state"), null);
+  }
+
+  await expectPlayer(first);
+  await video.evaluate((v, address) => v.setAttribute("src", "ant://" + address), second);
+  await expectPlayer(second);
+  await video.evaluate((v) => v.removeAttribute("src"));
+  await expectRestored();
+  await video.evaluate((v, address) => {
+    const source = document.createElement("source");
+    source.src = "ant://" + address;
+    v.append(source);
+  }, first);
+  await expectPlayer(first);
+  await video.locator("source").evaluate((s, address) => s.setAttribute("src", "ant://" + address), second);
+  await expectPlayer(second);
+  await video.evaluate((v) => document.body.append(v));
+  await expectPlayer(second);
+  await video.locator("source").evaluate((s) => s.remove());
+  await expectRestored();
+  await video.evaluate((v, address) => v.setAttribute("data-ant-src", "autonomi://" + address), second);
+  await expectPlayer(second);
+  await popup.click("#page-resources");
+  await expectRestored();
+  await popup.click("#page-resources");
+  await expectPlayer(second);
+  await video.evaluate((v) => v.removeAttribute("data-ant-src"));
+  await expectRestored();
+  await page.close();
+  console.log("Video source changes, player cleanup and page loading settings passed.");
 }
