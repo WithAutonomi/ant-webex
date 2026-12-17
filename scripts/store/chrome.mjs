@@ -2,11 +2,9 @@ import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromeId } from "./release.mjs";
 
-const api = "https://chromewebstore.googleapis.com";
-
 export async function publishChrome(path, version, target, env) {
-  if (!["staged", "default"].includes(target)) throw new Error("Choose staged or default Chrome publication");
-  const publishType = target === "staged" ? "STAGED_PUBLISH" : "DEFAULT_PUBLISH";
+  if (!["trustedTesters", "default"].includes(target)) throw new Error("Choose trustedTesters or default for Chrome");
+  if (env.CWS_EXTENSION_ID !== chromeId) throw new Error("CWS_EXTENSION_ID does not match the Autonomi listing");
   const token = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     body: new URLSearchParams({
@@ -20,41 +18,39 @@ export async function publishChrome(path, version, target, env) {
   const { access_token } = await token.json();
   if (!access_token) throw new Error("Chrome OAuth response missing token");
 
-  const item = `/v2/publishers/${encodeURIComponent(env.CWS_PUBLISHER_ID)}/items/${chromeId}`;
-  async function request(url, options = {}) {
-    const response = await fetch(api + url, {
+  const item = `/chromewebstore/v1.1/items/${chromeId}`;
+  async function request(path, options = {}) {
+    const url = new URL(path, "https://www.googleapis.com");
+    // Google enables this parameter in January and requires it from April 6, 2027.
+    if (Date.now() >= Date.UTC(2027, 0, 12)) url.searchParams.set("acknowledgeDeprecation", "true");
+    const response = await fetch(url.href, {
       ...options,
-      headers: { Authorization: `Bearer ${access_token}`, ...options.headers },
+      headers: { Authorization: `Bearer ${access_token}`, "x-goog-api-version": "2", ...options.headers },
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
       throw new Error(`Chrome Web Store (HTTP ${response.status}): ${error.error?.message ?? "request failed"}`);
     }
     const result = await response.json();
-    if (result.itemId !== chromeId) throw new Error("Unexpected Chrome Web Store item");
+    if ((result.id ?? result.item_id) !== chromeId) throw new Error("Unexpected Chrome Web Store item");
+    if (result.itemError?.length) throw new Error(`Chrome upload errors: ${JSON.stringify(result.itemError)}`);
     return result;
   }
 
-  const upload = await request(`/upload${item}:upload`, {
-    method: "POST",
+  let upload = await request(`/upload${item}?uploadType=media`, {
+    method: "PUT",
     headers: { "Content-Type": "application/zip" },
     body: await readFile(path),
   });
-  let state = upload.uploadState;
-  for (let attempt = 0; state === "IN_PROGRESS" && attempt < 60; attempt++) {
+  for (let attempt = 0; upload.uploadState === "IN_PROGRESS" && attempt < 60; attempt++) {
     await sleep(5000);
-    state = (await request(`${item}:fetchStatus`)).lastAsyncUploadState;
+    upload = await request(`${item}?projection=DRAFT`);
   }
-  if (state !== "SUCCEEDED" || (upload.crxVersion && upload.crxVersion !== version)) {
-    throw new Error(`Chrome upload failed or returned the wrong version (${state}, ${upload.crxVersion ?? "unknown"})`);
+  if (upload.uploadState !== "SUCCESS") throw new Error(`Chrome upload failed: ${upload.uploadState}`);
+
+  const { status } = await request(`${item}/publish?publishTarget=${target}`, { method: "POST" });
+  if (!Array.isArray(status) || !status.length || status.some((code) => !["OK", "ITEM_PENDING_REVIEW"].includes(code))) {
+    throw new Error(`Unexpected Chrome submission status: ${JSON.stringify(status)}`);
   }
-  const submission = await request(`${item}:publish`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ publishType }),
-  });
-  if (!["PENDING_REVIEW", "STAGED", "PUBLISHED", "PUBLISHED_TO_TESTERS"].includes(submission.state)) {
-    throw new Error(`Unexpected Chrome submission state: ${submission.state}`);
-  }
-  console.log(`Chrome ${version} (${publishType}): ${submission.state}`);
+  console.log(`Chrome ${version} (${target}): ${status.join(", ")}`);
 }

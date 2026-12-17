@@ -1,5 +1,5 @@
 name: Publish to stores
-run-name: Publish ${{ inputs.tag }} to ${{ inputs.stores }} (Chrome setting ${{ inputs.chrome_target }})
+run-name: Publish ${{ inputs.tag }} to ${{ inputs.stores }} (Chrome audience ${{ inputs.chrome_target }})
 
 on:
   workflow_dispatch:
@@ -14,10 +14,10 @@ on:
         options: [chrome, firefox, both]
         default: chrome
       chrome_target:
-        description: Chrome rollout after review (staged waits for manual publication, default goes live)
+        description: Chrome audience after approval (trustedTesters for testers only, default for normal distribution)
         type: choice
-        options: [staged, default]
-        default: staged
+        options: [trustedTesters, default]
+        default: trustedTesters
 
 permissions:
   contents: read
@@ -62,7 +62,7 @@ jobs:
       - name: Verify packages and submit for review
         env:
           CHROME_TARGET: ${{ inputs.chrome_target }}
-          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ inputs.stores != 'firefox' && secrets.CWS_EXTENSION_ID || '' }}
           CWS_CLIENT_ID: ${{ inputs.stores != 'firefox' && secrets.CWS_CLIENT_ID || '' }}
           CWS_CLIENT_SECRET: ${{ inputs.stores != 'firefox' && secrets.CWS_CLIENT_SECRET || '' }}
           CWS_REFRESH_TOKEN: ${{ inputs.stores != 'firefox' && secrets.CWS_REFRESH_TOKEN || '' }}

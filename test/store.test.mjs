@@ -10,7 +10,7 @@ import { submit } from "../scripts/store/submit.mjs";
 vi.mock("node:timers/promises", () => ({ setTimeout: async () => {} }));
 
 const env = {
-  CWS_PUBLISHER_ID: "publisher",
+  CWS_EXTENSION_ID: "fagdbpnnkoeolafpoinopacegoljiedi",
   CWS_CLIENT_ID: "client",
   CWS_CLIENT_SECRET: "secret",
   CWS_REFRESH_TOKEN: "refresh",
@@ -26,6 +26,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", request);
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   rmSync(directory, { recursive: true, force: true });
 });
@@ -63,31 +64,58 @@ it("checks all selected packages and settings before contacting either store", a
   await expect(submit("v0.3.0", "both", "default", { ...env, WEB_EXT_API_KEY: "" }, directory)).rejects.toThrow("WEB_EXT_API_KEY");
   await expect(submit("v0.3.0", "rc", "", env, directory)).rejects.toThrow("final");
   await expect(submit("v0.3.1-rc.1", "firefox", "", env, directory)).rejects.toThrow("final");
-  await expect(submit("v0.3.0", "chrome", "trustedTesters", env, directory)).rejects.toThrow("staged");
+  await expect(submit("v0.3.0", "chrome", "staged", env, directory)).rejects.toThrow("trustedTesters");
+  for (const id of ["", "other-listing"]) {
+    await expect(submit("v0.3.0", "both", "default", { ...env, CWS_EXTENSION_ID: id }, directory))
+      .rejects.toThrow("CWS_EXTENSION_ID");
+  }
   expect(request).not.toHaveBeenCalled();
 });
 
-it("polls Chrome v2 uploads and requests the chosen rollout on the existing item", async () => {
+it.each([
+  ["2026-12-17", ""],
+  ["2027-04-06", "&acknowledgeDeprecation=true"],
+])("uploads and polls the v1.1 draft before publishing to trusted testers on %s", async (date, ack) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(date));
   packages();
-  const itemId = "fagdbpnnkoeolafpoinopacegoljiedi";
-  respond({ access_token: "oauth" }, { itemId, uploadState: "IN_PROGRESS" },
-    { itemId, lastAsyncUploadState: "SUCCEEDED" }, { itemId, state: "PENDING_REVIEW" });
-  await submit("v0.3.0", "chrome", "staged", env, directory);
-  const target = `v2/publishers/publisher/items/${itemId}`;
-  expect(request.mock.calls.map(([url]) => url)).toEqual([
-    "https://oauth2.googleapis.com/token",
-    `https://chromewebstore.googleapis.com/upload/${target}:upload`,
-    `https://chromewebstore.googleapis.com/${target}:fetchStatus`,
-    `https://chromewebstore.googleapis.com/${target}:publish`,
+  respond({ access_token: "oauth" }, { id: chromeId, uploadState: "IN_PROGRESS" },
+    { id: chromeId, uploadState: "SUCCESS", itemError: [] }, { item_id: chromeId, status: ["ITEM_PENDING_REVIEW"] });
+  await submit("v0.3.0", "chrome", "trustedTesters", env, directory);
+  const item = `chromewebstore/v1.1/items/${env.CWS_EXTENSION_ID}`;
+  expect(request.mock.calls.map(([url, options]) => [options.method ?? "GET", url])).toEqual([
+    ["POST", "https://oauth2.googleapis.com/token"],
+    ["PUT", `https://www.googleapis.com/upload/${item}?uploadType=media${ack}`],
+    ["GET", `https://www.googleapis.com/${item}?projection=DRAFT${ack}`],
+    ["POST", `https://www.googleapis.com/${item}/publish?publishTarget=trustedTesters${ack}`],
   ]);
-  expect(JSON.parse(request.mock.calls[3][1].body)).toEqual({ publishType: "STAGED_PUBLISH" });
+  for (const [, options] of request.mock.calls.slice(1)) {
+    expect(options.headers).toMatchObject({ Authorization: "Bearer oauth", "x-goog-api-version": "2" });
+  }
+  expect(request.mock.calls[1][1].body).toEqual(readFileSync(join(directory, "autonomi-0.3.0.zip")));
+  expect(request.mock.calls[3][1].body).toBeUndefined();
 });
 
-it("stops on a failed upload before asking Chrome to publish", async () => {
+it.each([
+  [{ id: chromeId, uploadState: "FAILURE" }, "FAILURE"],
+  [{ id: chromeId, uploadState: "SUCCESS", itemError: ["Invalid manifest"] }, "Invalid manifest"],
+  [{ id: "other-listing", uploadState: "SUCCESS" }, "Unexpected Chrome Web Store item"],
+])("stops before publication if the Chrome upload returns %j", async (upload, error) => {
   packages();
-  respond({ access_token: "oauth" }, { itemId: chromeId, uploadState: "FAILED" });
-  await expect(submit("v0.3.0", "chrome", "default", env, directory)).rejects.toThrow("FAILED");
+  respond({ access_token: "oauth" }, upload);
+  await expect(submit("v0.3.0", "chrome", "default", env, directory)).rejects.toThrow(error);
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  { item_id: chromeId, status: [] },
+  { item_id: chromeId, status: ["OK", "NOT_AUTHORIZED"] },
+  { item_id: "other-listing", status: ["OK"] },
+])("stops before Firefox if Chrome returns an invalid submission %j", async (submission) => {
+  packages();
+  respond({ access_token: "oauth" }, { id: chromeId, uploadState: "SUCCESS" }, submission);
+  await expect(submit("v0.3.0", "both", "default", env, directory)).rejects.toThrow("Unexpected Chrome");
+  expect(request).toHaveBeenCalledTimes(3);
 });
 
 it("submits a listed Firefox update with matching source after validation", async () => {
@@ -127,18 +155,18 @@ it("only signs RCs unlisted and verifies the returned XPI", async () => {
   expect(readFileSync(join(directory, "autonomi-0.3.1-rc.1-firefox.xpi"), "utf8")).toBe("signed");
 });
 
-it("submits both stores with immediate Chrome rollout only when selected", async () => {
+it("submits both stores with the normal Chrome audience when explicitly selected", async () => {
   packages();
   const upload = { uuid: "uuid", processed: true, valid: true, version: "0.3.0", channel: "listed" };
   respond(
     { access_token: "oauth" },
-    { itemId: chromeId, uploadState: "SUCCEEDED", crxVersion: "0.3.0" },
-    { itemId: chromeId, state: "PENDING_REVIEW" },
+    { id: chromeId, uploadState: "SUCCESS" },
+    { item_id: chromeId, status: ["OK"] },
     upload,
     { ...upload, source: "source.zip" },
   );
   await submit("v0.3.0", "both", "default", env, directory);
-  expect(JSON.parse(request.mock.calls[2][1].body)).toEqual({ publishType: "DEFAULT_PUBLISH" });
+  expect(new URL(request.mock.calls[2][0]).searchParams.get("publishTarget")).toBe("default");
   expect(request.mock.calls[3][1].body.get("channel")).toBe("listed");
   expect(request).toHaveBeenCalledTimes(5);
 });

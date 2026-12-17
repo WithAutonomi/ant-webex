@@ -19,7 +19,7 @@ export async function submit(tag, stores, chromeTarget, env, directory = ".") {
   const required = [];
   if (chrome) {
     checkPackage(`${prefix}.zip`, "chrome", version);
-    required.push("CWS_PUBLISHER_ID", "CWS_CLIENT_ID", "CWS_CLIENT_SECRET", "CWS_REFRESH_TOKEN");
+    required.push("CWS_EXTENSION_ID", "CWS_CLIENT_ID", "CWS_CLIENT_SECRET", "CWS_REFRESH_TOKEN");
   }
   if (firefox) {
     checkPackage(`${prefix}-firefox.zip`, "firefox", version);

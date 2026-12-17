@@ -53,19 +53,22 @@ the dashboards.
 
 ## Configure GitHub once
 
-In **Settings → Environments**, create `store-publish`, limit deployments to
-`main` and add a required reviewer. The reviewer should check the tag, target
-stores and Chrome rollout shown on the workflow run. Add the following values
-to that environment.
+In **Settings → Environments**, limit `store-publish` deployments to `main`
+and require a reviewer. The reviewer should check the tag, target stores and
+Chrome audience shown on the workflow run. Reuse the existing secrets.
 
 | Setting | Kind | Where to get it |
 | --- | --- | --- |
-| `CWS_PUBLISHER_ID` | Variable | Publisher account ID in the [Chrome dashboard](https://chrome.google.com/webstore/devconsole) |
+| `CWS_EXTENSION_ID` | Secret | Existing Chrome Web Store item ID `fagdbpnnkoeolafpoinopacegoljiedi` |
 | `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN` | Secrets | [Chrome Web Store API OAuth](https://developer.chrome.com/docs/webstore/using-api) for the publisher with the `chromewebstore` write scope |
 | `WEB_EXT_API_KEY`, `WEB_EXT_API_SECRET` | Secrets | [Mozilla Add-ons API credentials](https://addons.mozilla.org/developers/addon/api/key/) for an author of the existing listing |
 
-The Chrome item ID is fixed at `fagdbpnnkoeolafpoinopacegoljiedi`. The
-publisher ID is a separate value. The v2 API accepts existing OAuth grants.
+The [Chrome Web Store v1.1 API](https://developer.chrome.com/docs/webstore/api/v1)
+uses the extension ID and the existing OAuth credentials. The workflow checks
+the ID against the Autonomi listing before uploading. It includes Google's
+deprecation acknowledgement starting January 12, 2027, ahead of the April 6
+requirement. [Migrate to v2](https://developer.chrome.com/docs/webstore/api/migration)
+before Google shuts down v1.1 on June 30, 2027.
 
 For signed Firefox test builds, put the two Mozilla secrets in the separate
 `release` environment as well. Limit that environment to release tags and
@@ -103,13 +106,13 @@ on `main`. Choose an existing final tag and select `chrome`, `firefox` or `both`
 Approve the deployment in `store-publish`. The job verifies and submits the
 selected GitHub Release assets. A tag push alone never submits a public update.
 
-- **Chrome** uses `autonomi-<version>.zip`. The default choice, `staged`,
-  submits for review and waits for you to publish from the dashboard after
-  approval. Choose `default` to roll out on approval. [Chrome's v2 API](https://developer.chrome.com/docs/webstore/using-api)
-  uses the listing's existing visibility. Staging does not distribute a build to trusted testers.
+- **Chrome** uses `autonomi-<version>.zip`. The workflow preselects
+  `trustedTesters` to distribute to the trusted tester group only. Choose
+  `default` for normal distribution. Both choices request publication after
+  review. The workflow has no manual hold after Chrome approves the update.
 - **Firefox** uses `autonomi-<version>-firefox.zip` and sends
   `autonomi-<version>-source.zip` in the same [listed version submission](https://mozilla.github.io/addons-server/topics/api/addons#version-sources).
-  The Chrome rollout choice has no effect on Firefox.
+  The Chrome audience choice has no effect on Firefox.
 - **Both** checks both sets of files and settings before submitting Chrome,
   then Firefox. If one submission succeeds and the other fails, check both
   dashboards and retry only the outstanding store. If Mozilla already accepted
