@@ -1,27 +1,44 @@
 {
-  "name": "ant-webex",
-  "version": "0.2.2",
+  "name": "ant-browser-extension",
+  "version": "0.3.0",
   "private": true,
-  "description": "Browser extension for downloading content from the Autonomi decentralized network",
-  "license": "MIT OR Apache-2.0",
+  "description": "Chromium and Firefox extension that adds native ant:// support for the Autonomi Network, with no bridge, daemon, or gateway.",
   "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "engines": {
+    "node": ">=20.19"
+  },
   "scripts": {
-    "build": "node build.mjs",
-    "build:firefox": "node build.mjs --firefox",
-    "build:all": "node build.mjs && node build.mjs --firefox",
-    "watch": "node build.mjs --watch",
-    "watch:firefox": "node build.mjs --firefox --watch",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint src",
-    "test": "node --test \"src/**/*.test.ts\"",
-    "size": "node scripts/check-bundle-size.mjs",
-    "clean": "rm -rf dist dist-firefox"
+    "build": "node ./scripts/build.mjs",
+    "build:firefox": "node ./scripts/build.mjs --firefox",
+    "build:all": "node ./scripts/build.mjs --release && node ./scripts/build.mjs --release --firefox",
+    "clean": "node ./scripts/build.mjs --clean",
+    "dev": "node ./scripts/dev.mjs",
+    "example": "node ./scripts/serve.mjs",
+    "icons": "node ./scripts/icons.mjs",
+    "watch": "node ./scripts/build.mjs --watch",
+    "watch:firefox": "node ./scripts/build.mjs --watch --firefox",
+    "lint": "oxlint --deny-warnings -D no-eval -D no-implied-eval -D no-new-func src",
+    "size": "node ./scripts/check-bundle-size.mjs",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build:all && npm run size",
+    "test:ui": "npm run build && node ./scripts/ui.mjs",
+    "test:firefox": "npm run build:firefox && node ./scripts/firefox.mjs",
+    "e2e": "npm run test:ui && node ./scripts/upgrade.mjs && node ./scripts/e2e.mjs",
+    "package": "node ./scripts/package.mjs",
+    "package:firefox": "node ./scripts/package.mjs --firefox",
+    "e2e:sandbox": "npm run build && node ./scripts/sandbox.mjs"
+  },
+  "dependencies": {
+    "@withautonomi/ant-browser-sdk": "0.2.0"
   },
   "devDependencies": {
-    "@typescript-eslint/parser": "^8.64.0",
-    "esbuild": "^0.25.0",
-    "eslint": "^9.39.5",
-    "eslint-plugin-no-unsanitized": "^4.1.5",
-    "typescript": "^5.7.0"
+    "@types/chrome": "^0.3.10",
+    "esbuild": "^0.28.2",
+    "oxlint": "^1.98.0",
+    "playwright-core": "^1.65.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }
